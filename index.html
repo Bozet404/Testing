@@ -7,8 +7,8 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif}
 body{background:#090d16;color:#fff;display:flex;flex-direction:column;align-items:center;padding:10px;user-select:none}
-.nav{display:flex;gap:8px;width:350px;margin-bottom:10px;background:#1e293b;padding:4px;border-radius:10px}
-.nav button{flex:1;padding:8px;border:none;border-radius:8px;background:none;color:#94a3b8;font-weight:700}
+.nav{display:flex;gap:5px;width:350px;margin-bottom:10px;background:#1e293b;padding:4px;border-radius:10px}
+.nav button{flex:1;padding:8px 4px;border:none;border-radius:8px;background:none;color:#94a3b8;font-weight:700;font-size:12px}
 .nav button.on{background:#2563eb;color:#fff}
 .box{display:none;flex-direction:column;align-items:center;width:350px}
 .box.on{display:flex}
@@ -27,12 +27,13 @@ canvas{background:#020617;border:2px solid #38bdf8;border-radius:10px;touch-acti
 <body>
 <div class="nav">
   <button id="b1" class="on" onclick="tab(1)">🚀 Pesawat</button>
-  <button id="b2" onclick="tab(2)">🐍 Ular Tangga</button>
+  <button id="b2" onclick="tab(2)">🐍 Ular</button>
+  <button id="b3" onclick="tab(3)">🧱 Balok</button>
 </div>
 
 <div id="g1" class="box on">
   <div class="hud"><span>Skor: <b id="sc">0</b></span><span id="hp">❤️❤️❤️</span></div>
-  <canvas id="cv" width="346" height="420"></canvas>
+  <canvas id="cv" width="346" height="400"></canvas>
   <button class="btn" id="stBtn" onclick="startS()">MULAI PESAWAT</button>
 </div>
 
@@ -43,22 +44,29 @@ canvas{background:#020617;border:2px solid #38bdf8;border-radius:10px;touch-acti
   <p id="lg" style="font-size:11px;color:#94a3b8;margin-top:6px">Hijau = Tangga | Merah = Ular</p>
 </div>
 
+<div id="g3" class="box">
+  <div class="hud"><span>Skor: <b id="bsc">0</b></span><span id="bhp">❤️❤️❤️</span></div>
+  <canvas id="bcv" width="346" height="400"></canvas>
+  <button class="btn" id="bstBtn" onclick="startB()">MULAI BALOK</button>
+</div>
+
 <script>
 const tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();}
+let run=false,brun=false;
 function tab(n){
-  b1.className=n==1?'on':'';b2.className=n==2?'on':'';
-  g1.className='box'+(n==1?' on':'');g2.className='box'+(n==2?' on':'');
-  if(n!=1)run=false;
+  [b1,b2,b3].forEach((b,i)=>b.className=n==i+1?'on':'');
+  [g1,g2,g3].forEach((g,i)=>g.className='box'+(n==i+1?' on':''));
+  if(n!=1)run=false;if(n!=3)brun=false;
 }
-// PESAWAT
-const ctx=cv.getContext('2d');let run=false,sc=0,hp=3,fr=0,px=173,bl=[],en=[];
-cv.ontouchmove=e=>{e.preventDefault();let r=cv.getBoundingClientRect();px=Math.max(20,Math.min(326,(e.touches[0].clientX-r.left)*(346/r.width)));};
+// 1. PESAWAT
+const ctx=cv.getContext('2d');let sc=0,hp=3,fr=0,px=173,bl=[],en=[];
+cv.ontouchmove=e=>{e.preventDefault();let r=cv.getBoundingClientRect();px=Math.max(20,Math.min(326,(e.touches.clientX-r.left)*(346/r.width)));};
 function startS(){sc=0;hp=3;fr=0;bl=[];en=[];run=true;stBtn.style.display='none';document.getElementById('sc').innerText=0;document.getElementById('hp').innerText='❤️❤️❤️';loop();}
 function loop(){
-  if(!run)return;fr++;ctx.fillStyle='#020617';ctx.fillRect(0,0,346,420);
-  if(fr%12==0)bl.push({x:px,y:370});
+  if(!run)return;fr++;ctx.fillStyle='#020617';ctx.fillRect(0,0,346,400);
+  if(fr%12==0)bl.push({x:px,y:350});
   if(fr%35==0)en.push({x:Math.random()*300+23,y:-15,s:2.5+sc*0.02});
-  ctx.fillStyle='#38bdf8';ctx.beginPath();ctx.moveTo(px,365);ctx.lineTo(px-15,395);ctx.lineTo(px+15,395);ctx.fill();
+  ctx.fillStyle='#38bdf8';ctx.beginPath();ctx.moveTo(px,345);ctx.lineTo(px-15,375);ctx.lineTo(px+15,375);ctx.fill();
   ctx.fillStyle='#34d399';
   for(let i=bl.length-1;i>=0;i--){bl[i].y-=8;ctx.fillRect(bl[i].x-2,bl[i].y,4,10);if(bl[i].y<0)bl.splice(i,1);}
   ctx.fillStyle='#f43f5e';
@@ -67,14 +75,14 @@ function loop(){
     for(let j=bl.length-1;j>=0;j--){
       if(Math.hypot(e.x-bl[j].x,e.y-bl[j].y)<16){en.splice(i,1);bl.splice(j,1);sc+=10;document.getElementById('sc').innerText=sc;break;}
     }
-    if(en[i]&&(Math.hypot(e.x-px,e.y-380)<22||e.y>430)){
+    if(en[i]&&(Math.hypot(e.x-px,e.y-360)<22||e.y>410)){
       en.splice(i,1);hp--;document.getElementById('hp').innerText='❤️'.repeat(Math.max(0,hp));
       if(hp<=0){run=false;stBtn.style.display='block';stBtn.innerText='MAIN LAGI (Skor: '+sc+')';return;}
     }
   }
   requestAnimationFrame(loop);
 }
-// ULAR TANGGA
+// 2. ULAR TANGGA
 let p1=1,p2=1,turn=1,busy=false;
 const ld={4:14,9:31,20:38,28:84,40:59,51:67,63:81,71:91},sn={17:7,54:34,62:19,64:60,87:24,93:73,95:75,99:78};
 for(let r=9;r>=0;r--){
@@ -92,13 +100,38 @@ async function roll(){
   busy=true;let d=Math.floor(Math.random()*6)+1,pos=turn==1?p1:p2,tgPos=pos+d;
   if(tgPos>100)tgPos=100-(tgPos-100);
   while(pos!=tgPos){pos+=pos<tgPos?1:-1;if(turn==1)p1=pos;else p2=pos;draw();await new Promise(r=>setTimeout(r,90));}
-  if(ld[pos]){lg.innerText='Dadu '+d+' -> Naik tangga ke '+ld[pos];pos=ld[pos];}
-  else if(sn[pos]){lg.innerText='Dadu '+d+' -> Kena ular ke '+sn[pos];pos=sn[pos];}
-  else lg.innerText='Dadu '+d+' -> Ke kotak '+pos;
+  if(ld[pos]){lg.innerText='Dadu '+d+' -> Tangga ke '+ld[pos];pos=ld[pos];}
+  else if(sn[pos]){lg.innerText='Dadu '+d+' -> Ular ke '+sn[pos];pos=sn[pos];}
+  else lg.innerText='Dadu '+d+' -> Kotak '+pos;
   if(turn==1)p1=pos;else p2=pos;draw();
   if(pos==100){tn.innerText=(turn==1?'🔵 Kamu':'🔴 Bot')+' MENANG!';rlBtn.innerText='MAIN LAGI';busy=false;return;}
   turn=turn==1?2:1;tn.innerText='Giliran: '+(turn==1?'🔵 Kamu':'🔴 Bot');busy=false;
   if(turn==2)setTimeout(roll,500);
+}
+// 3. BRICK BREAKER
+const bctx=bcv.getContext('2d');let bsc=0,bhp=3,padX=133,bx=173,by=340,dx=3,dy=-3.5,bricks=[];
+bcv.ontouchmove=e=>{e.preventDefault();let r=bcv.getBoundingClientRect();padX=Math.max(0,Math.min(266,(e.touches.clientX-r.left)*(346/r.width)-40));};
+function initBricks(){bricks=[];const cols=['#f43f5e','#f59e0b','#10b981','#38bdf8'];for(let r=0;r<4;r++)for(let c=0;c<6;c++)bricks.push({x:c*55+11,y:r*24+30,w:48,h:16,cl:cols[r],st:1});}
+function startB(){bsc=0;bhp=3;bx=173;by=340;dx=3;dy=-3.5;initBricks();brun=true;bstBtn.style.display='none';document.getElementById('bsc').innerText=0;document.getElementById('bhp').innerText='❤️❤️❤️';bloop();}
+function bloop(){
+  if(!brun)return;bctx.fillStyle='#020617';bctx.fillRect(0,0,346,400);
+  bctx.fillStyle='#38bdf8';bctx.fillRect(padX,370,80,10);
+  bctx.fillStyle='#fff';bctx.beginPath();bctx.arc(bx,by,7,0,7);bctx.fill();
+  let left=0;
+  bricks.forEach(b=>{
+    if(!b.st)return;left++;bctx.fillStyle=b.cl;bctx.fillRect(b.x,b.y,b.w,b.h);
+    if(bx>b.x&&bx<b.x+b.w&&by>b.y&&by<b.y+b.h){dy=-dy;b.st=0;bsc+=10;document.getElementById('bsc').innerText=bsc;}
+  });
+  if(left==0){initBricks();dy*=1.1;}
+  if(bx+dx>339||bx+dx<7)dx=-dx;
+  if(by+dy<7)dy=-dy;
+  else if(by+dy>363&&bx>padX&&bx<padX+80){dy=-Math.abs(dy);dx=(bx-(padX+40))*0.12;}
+  else if(by+dy>395){
+    bhp--;document.getElementById('bhp').innerText='❤️'.repeat(Math.max(0,bhp));
+    if(bhp<=0){brun=false;bstBtn.style.display='block';bstBtn.innerText='MAIN LAGI (Skor: '+bsc+')';return;}
+    bx=173;by=340;dx=3;dy=-3.5;
+  }
+  bx+=dx;by+=dy;requestAnimationFrame(bloop);
 }
 </script>
 </body>
