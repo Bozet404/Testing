@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Ular Tangga Mini App</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--tg-theme-bg-color, #0f172a);
+      color: var(--tg-theme-text-color, #f8fafc);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+      min-height: 100vh;
+      user-select: none;
+    }
+    .header { width: 100%; max-width: 380px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .title { font-size: 18px; font-weight: 800; }
+    .mode-btn {
+      background: #1e293b; color: #38bdf8; border: 1px solid #334155;
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .status-bar {
+      width: 100%; max-width: 380px; background: #1e293b; padding: 10px 14px;
+      border-radius: 12px; margin-bottom: 10px; display: flex; justify-content: space-between;
+      align-items: center; font-size: 13px; border: 1px solid #334155;
+    }
+    .board-wrap { position: relative; width: 100%; max-width: 380px; aspect-ratio: 1 / 1; }
+    .board {
+      display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr);
+      width: 100%; height: 100%; border-radius: 12px; overflow: hidden; border: 2px solid #475569;
+    }
+    .cell {
+      display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+      font-size: 9px; font-weight: 700; padding: 2px; position: relative;
+    }
+    .cell:nth-child(even) { background: #1e293b; color: #94a3b8; }
+    .cell:nth-child(odd) { background: #263348; color: #cbd5e1; }
+    .cell.ladder { background: rgba(16, 185, 129, 0.25) !important; color: #34d399; }
+    .cell.snake { background: rgba(239, 68, 68, 0.25) !important; color: #f87171; }
+    .cell.goal { background: rgba(245, 158, 11, 0.35) !important; color: #fbbf24; }
+    .tag { font-size: 8px; line-height: 1; }
+    .tokens { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; gap: 2px; pointer-events: none; }
+    .token {
+      width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.6); transition: all 0.2s ease;
+    }
+    .p1 { background: #3b82f6; }
+    .p2 { background: #f43f5e; }
+    .controls {
+      width: 100%; max-width: 380px; margin-top: 12px; display: flex; gap: 10px; align-items: center;
+    }
+    .dice-box {
+      width: 58px; height: 58px; background: #1e293b; border: 2px solid #38bdf8;
+      border-radius: 14px; display: flex; justify-content: center; align-items: center;
+      font-size: 28px; font-weight: 900; color: #38bdf8;
+    }
+    .roll-btn {
+      flex: 1; height: 58px; background: var(--tg-theme-button-color, #2563eb);
+      color: var(--tg-theme-button-text-color, #ffffff); border: none; border-radius: 14px;
+      font-size: 16px; font-weight: 800; cursor: pointer;
+    }
+    .roll-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .legend { font-size: 11px; color: #94a3b8; margin-top: 8px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">🐍 Ular Tangga</div>
+    <button class="mode-btn" id="modeBtn" onclick="toggleMode()">Mode: vs Bot AI</button>
+  </div>
+
+  <div class="status-bar">
+    <span id="turnText">Giliran: 🔵 Kamu</span>
+    <span id="posText">🔵 1 | 🔴 1</span>
+  </div>
+
+  <div class="board-wrap">
+    <div class="board" id="board"></div>
+  </div>
+
+  <div class="controls">
+    <div class="dice-box" id="diceBox">🎲</div>
+    <button class="roll-btn" id="rollBtn" onclick="playTurn()">KOCOK DADU</button>
+  </div>
+  <div class="legend" id="logText">Hijau = Tangga Naik 🪜 | Merah = Ular Turun 🐍</div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    const userName = tg.initDataUnsafe?.user?.first_name || "Kamu";
+    let vsBot = true;
+    let p1 = 1, p2 = 1;
+    let turn = 1; // 1 = P1, 2 = P2/Bot
+    let busy = false;
+
+    const ladders = { 4: 14, 9: 31, 20: 38, 28: 84, 40: 59, 51: 67, 63: 81, 71: 91 };
+    const snakes = { 17: 7, 54: 34, 62: 19, 64: 60, 87: 24, 93: 73, 95: 75, 99: 78 };
+    const diceIcons = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+
+    function buildBoard() {
+      const board = document.getElementById("board");
+      board.innerHTML = "";
+      for (let row = 9; row >= 0; row--) {
+        let cols = [];
+        for (let col = 0; col < 10; col++) {
+          let num = row * 10 + col + 1;
+          cols.push(num);
+        }
+        if (row % 2 === 1) cols.reverse();
+        cols.forEach(num => {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.id = "cell-" + num;
+          let extra = "";
+          if (ladders[num]) { cell.classList.add("ladder"); extra = `<span class="tag">🪜${ladders[num]}</span>`; }
+          else if (snakes[num]) { cell.classList.add("snake"); extra = `<span class="tag">🐍${snakes[num]}</span>`; }
+          else if (num === 100) { cell.classList.add("goal"); extra = `<span class="tag">👑</span>`; }
+          cell.innerHTML = `<span>${num}</span>${extra}<div class="tokens" id="tok-${num}"></div>`;
+          board.appendChild(cell);
+        });
+      }
+      renderTokens();
+    }
+
+    function renderTokens() {
+      document.querySelectorAll(".tokens").forEach(el => el.innerHTML = "");
+      if (p1 >= 1) document.getElementById("tok-" + p1).innerHTML += `<div class="token p1"></div>`;
+      if (p2 >= 1) document.getElementById("tok-" + p2).innerHTML += `<div class="token p2"></div>`;
+      document.getElementById("posText").innerText = `🔵 ${p1} | 🔴 ${p2}`;
+    }
+
+    function toggleMode() {
+      if (busy) return;
+      vsBot = !vsBot;
+      document.getElementById("modeBtn").innerText = vsBot ? "Mode: vs Bot AI" : "Mode: 2 Pemain";
+      resetGame();
+    }
+
+    function resetGame() {
+      p1 = 1; p2 = 1; turn = 1; busy = false;
+      document.getElementById("rollBtn").disabled = false;
+      document.getElementById("rollBtn").innerText = "KOCOK DADU";
+      document.getElementById("diceBox").innerText = "🎲";
+      document.getElementById("turnText").innerText = `Giliran: 🔵 ${userName}`;
+      document.getElementById("logText").innerText = "Hijau = Tangga Naik 🪜 | Merah = Ular Turun 🐍";
+      renderTokens();
+    }
+
+    async function playTurn() {
+      if (busy) return;
+      if (p1 === 100 || p2 === 100) { resetGame(); return; }
+      busy = true;
+      document.getElementById("rollBtn").disabled = true;
+      tg.HapticFeedback?.impactOccurred("light");
+
+      // Animasi kocok dadu
+      let roll = 1;
+      for (let i = 0; i < 8; i++) {
+        roll = Math.floor(Math.random() * 6) + 1;
+        document.getElementById("diceBox").innerText = diceIcons[roll - 1];
+        await new Promise(r => setTimeout(r, 60));
+      }
+
+      let currentPos = turn === 1 ? p1 : p2;
+      let actorName = turn === 1 ? `🔵 ${userName}` : (vsBot ? "🔴 Bot AI" : "🔴 Pemain 2");
+      let target = currentPos + roll;
+
+      if (target > 100) {
+        target = 100 - (target - 100); // Mantul kalau lebih dari 100
+      }
+
+      // Gerak per langkah
+      while (currentPos !== target) {
+        currentPos += currentPos < target ? 1 : -1;
+        if (turn === 1) p1 = currentPos; else p2 = currentPos;
+        renderTokens();
+        await new Promise(r => setTimeout(r, 120));
+      }
+
+      // Cek Tangga atau Ular
+      if (ladders[currentPos]) {
+        document.getElementById("logText").innerText = `${actorName} dapat dadu ${roll} -> Naik Tangga ke ${ladders[currentPos]}! 🪜`;
+        tg.HapticFeedback?.notificationOccurred("success");
+        await new Promise(r => setTimeout(r, 300));
+        currentPos = ladders[currentPos];
+      } else if (snakes[currentPos]) {
+        document.getElementById("logText").innerText = `${actorName} dapat dadu ${roll} -> Digigit Ular turun ke ${snakes[currentPos]}! 🐍`;
+        tg.HapticFeedback?.notificationOccurred("error");
+        await new Promise(r => setTimeout(r, 300));
+        currentPos = snakes[currentPos];
+      } else {
+        document.getElementById("logText").innerText = `${actorName} dapat dadu ${roll} -> Maju ke kotak ${currentPos}`;
+      }
+
+      if (turn === 1) p1 = currentPos; else p2 = currentPos;
+      renderTokens();
+
+      // Cek Menang
+      if (currentPos === 100) {
+        document.getElementById("turnText").innerText = `🏆 ${actorName} MENANG!`;
+        document.getElementById("rollBtn").innerText = "MAIN LAGI";
+        document.getElementById("rollBtn").disabled = false;
+        tg.HapticFeedback?.notificationOccurred("success");
+        busy = false;
+        return;
+      }
+
+      // Ganti Giliran (Kalau dapat dadu 6, main lagi!)
+      if (roll === 6) {
+        document.getElementById("logText").innerText += " (Dapat 6, kocok lagi!)";
+        busy = false;
+        if (turn === 2 && vsBot) setTimeout(playTurn, 700);
+        else document.getElementById("rollBtn").disabled = false;
+      } else {
+        turn = turn === 1 ? 2 : 1;
+        let nextName = turn === 1 ? `🔵 ${userName}` : (vsBot ? "🔴 Bot AI" : "🔴 Pemain 2");
+        document.getElementById("turnText").innerText = `Giliran: ${nextName}`;
+        busy = false;
+        if (turn === 2 && vsBot) {
+          setTimeout(playTurn, 700);
+        } else {
+          document.getElementById("rollBtn").disabled = false;
+        }
+      }
+    }
+
+    buildBoard();
+    document.getElementById("turnText").innerText = `Giliran: 🔵 ${userName}`;
+  </script>
+</body>
+</html>
